@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#F4C2C2"><title>Yura Store | Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#FFF8F0;color:#4A4A4A;font-family:Cairo,sans-serif}header{background:#F4C2C2;padding:1rem 1.5rem;display:flex;justify-content:space-between;align-items:center}h1{margin:0;color:#674b54;font-size:1.3rem}.wrap{max-width:950px;margin:2rem auto;padding:0 1rem}.panel{background:white;border:1px solid #f0d6dc;border-radius:1.2rem;padding:1.4rem;box-shadow:0 8px 25px #e8a0bf20;margin-bottom:1.2rem}input,textarea,select{width:100%;padding:.75rem;border:1px solid #e8cbd3;border-radius:.7rem;font:inherit;margin:.3rem 0 1rem;background:#fff}label{font-weight:600;font-size:.9rem}button{border:0;border-radius:.7rem;padding:.7rem 1.1rem;background:#E8A0BF;color:white;font:inherit;font-weight:700;cursor:pointer;margin:.25rem}button.secondary{background:#C5D5C0;color:#374236}button.danger{background:#a94e55}button.light{background:#FAF0E6;color:#4A4A4A}#dashboard{display:none}.grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem}.product{display:flex;gap:1rem;align-items:center;border:1px solid #f2dce2;padding:.8rem;border-radius:.8rem;margin:.5rem 0}.product img{width:75px;height:75px;object-fit:cover;border-radius:.7rem}.product .info{flex:1}.status{padding:.8rem;border-radius:.7rem;background:#FAF0E6;margin:.7rem 0}.photos{display:flex;gap:.6rem;flex-wrap:wrap;margin-bottom:1rem}.photo{position:relative}.photo img{width:90px;height:90px;object-fit:cover;border-radius:.7rem}.photo button{position:absolute;top:-8px;right:-8px;padding:.2rem .5rem}.hidden{display:none!important}@media(max-width:650px){.grid{grid-template-columns:1fr}.product{align-items:flex-start}header{padding:1rem}}
+</style>
+</head>
+<body>
+<header><h1>Yura Store · لوحة إدارة المنتجات</h1><button id="logout" class="danger hidden">تسجيل خروج</button></header>
+<div class="wrap">
+<div id="message" class="status">جاري التحقق من الجلسة...</div>
+<section id="login-panel" class="panel hidden">
+<h2>دخول الأدمن</h2><p>الدخول بالإيميل والباسورد فقط. اللوحة غير معروضة في واجهة المتجر.</p>
+<form id="login-form"><label>الإيميل</label><input id="email" type="email" autocomplete="username" required><label>الباسورد</label><input id="password" type="password" autocomplete="current-password" required><button type="submit">دخول</button></form>
+</section>
+<section id="dashboard">
+<div class="panel">
+<h2 id="form-title">إضافة منتج</h2>
+<form id="product-form">
+<input type="hidden" id="product-id">
+<div class="grid"><div><label>اسم المنتج</label><input id="name" required></div><div><label>التصنيف (نفس أسماء تصنيفات الموقع)</label><input id="category" placeholder="Keychains / Dolls & Amigurumi" required></div></div>
+<div class="grid"><div><label>السعر بالجنيه</label><input id="price" type="number" min="0" step="0.01" required></div><div><label>حالة التوفر</label><select id="available"><option value="true">متاح للعرض</option><option value="false">غير متاح / مخفي</option></select></div></div>
+<label>الوصف</label><textarea id="description" rows="4"></textarea>
+<label>صور المنتج (اختاري أكثر من صورة معًا)</label><input id="photos-input" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple>
+<div id="existing-photos" class="photos"></div>
+<p class="status">الصور الجديدة هتترفع على Storage في bucket اسمه products. اضغطي حفظ المنتج بعد اختيار الصور.</p>
+<button type="submit">حفظ المنتج</button><button type="button" id="new-btn" class="light">تفريغ النموذج / منتج جديد</button>
+</form>
+</div>
+<div class="panel"><h2>المنتجات الموجودة</h2><div id="product-list">جاري تحميل المنتجات...</div></div>
+</section>
+</div>
+<script>
+const URL='https://eargllrpumuzafpfkywr.supabase.co';
+const KEY='sb_publishable_NGI2YWQGUF1ZVIXSbEDGNQ_Sqyudd8b';
+const sb=window.supabase.createClient(URL,KEY);
+let session=null,editingImages=[];
+const $=id=>document.getElementById(id);
+function msg(t,error=false){$('message').textContent=t;$('message').style.background=error?'#fff0f0':'#FAF0E6';$('message').style.color=error?'#8a3030':'#4A4A4A';}
+function setLoginView(isLogged){$('login-panel').classList.toggle('hidden',isLogged);$('dashboard').style.display=isLogged?'block':'none';$('logout').classList.toggle('hidden',!isLogged);}
+async function checkSession(){const {data,error}=await sb.auth.getSession();if(error){msg(error.message,true);return;}session=data.session;setLoginView(!!session);msg(session?'تم تسجيل الدخول. لوحة المنتجات جاهزة.':'سجلي الدخول بحساب الأدمن.');if(session)loadProducts();}
+sb.auth.onAuthStateChange((_event,newSession)=>{session=newSession;setLoginView(!!session);if(session)loadProducts();});
+$('login-form').addEventListener('submit',async e=>{e.preventDefault();msg('جاري تسجيل الدخول...');const {data,error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){msg('فشل تسجيل الدخول: '+error.message,true);return;}session=data.session;setLoginView(true);msg('تم تسجيل الدخول بنجاح.');loadProducts();});
+$('logout').onclick=async()=>{await sb.auth.signOut();session=null;setLoginView(false);msg('تم تسجيل الخروج.');};
+function clearForm(){ $('product-form').reset();$('product-id').value='';editingImages=[];$('existing-photos').innerHTML='';$('form-title').textContent='إضافة منتج';}
+$('new-btn').onclick=clearForm;
+function renderImages(){const box=$('existing-photos');box.innerHTML='';editingImages.forEach((url,i)=>{const div=document.createElement('div');div.className='photo';div.innerHTML=`<img src="${url}" alt="product image"><button type="button" class="danger" aria-label="حذف الصورة">×</button>`;div.querySelector('button').onclick=()=>removeImage(i);box.appendChild(div);});}
+function storagePath(url){try{const marker='/storage/v1/object/public/products/';return url.includes(marker)?decodeURIComponent(url.split(marker)[1]):null;}catch(e){return null;}}
+async function removeImage(i){if(!session)return;const url=editingImages[i],path=storagePath(url);if(path){const {error}=await sb.storage.from('products').remove([path]);if(error){msg('تعذر حذف الصورة من Storage: '+error.message,true);return;}}editingImages.splice(i,1);renderImages();msg('اتشالت الصورة من المنتج. احفظي المنتج لتثبيت التعديل.');}
+async function uploadImages(files,productId){let urls=[];for(const file of files){const ext=(file.name.split('.').pop()||'jpg').toLowerCase();const path=`${productId}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;const {error}=await sb.storage.from('products').upload(path,file,{cacheControl:'3600',upsert:false});if(error)throw error;const {data}=sb.storage.from('products').getPublicUrl(path);urls.push(data.publicUrl);}return urls;}
+async function loadProducts(){if(!session)return;const {data,error}=await sb.from('products').select('*').order('created_at',{ascending:false});if(error){msg('تعذر تحميل المنتجات: '+error.message,true);return;}const list=$('product-list');list.innerHTML='';(data||[]).forEach(p=>{const div=document.createElement('div');div.className='product';const img=p.images?.[0]||p.image_url||'';div.innerHTML=`<img src="${img}" alt=""><div class="info"><strong>${escapeHtml(p.name)}</strong><br>${Number(p.price).toLocaleString('en-US')} EGP · ${p.available?'متاح':'مخفي'}</div><button class="secondary">تعديل</button><button class="danger">حذف</button>`;const buttons=div.querySelectorAll('button');buttons[0].onclick=()=>editProduct(p);buttons[1].onclick=()=>deleteProduct(p);list.appendChild(div);});if(!data?.length)list.textContent='لا توجد منتجات في الجدول.';}
+function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function editProduct(p){$('product-id').value=p.id;$('name').value=p.name;$('category').value=p.category;$('price').value=p.price;$('description').value=p.description||'';$('available').value=String(p.available);editingImages=Array.isArray(p.images)?[...p.images]:[];if(!editingImages.length&&p.image_url)editingImages=[p.image_url];renderImages();$('form-title').textContent='تعديل المنتج: '+p.name;window.scrollTo({top:0,behavior:'smooth'});}
+async function deleteProduct(p){if(!session||!confirm(`متأكدة إنك عايزة تحذفي ${p.name} نهائيًا؟`))return;const {error}=await sb.from('products').delete().eq('id',p.id);if(error){msg('تعذر حذف المنتج: '+error.message,true);return;}msg('تم حذف المنتج.');loadProducts();if($('product-id').value==p.id)clearForm();}
+$('product-form').addEventListener('submit',async e=>{e.preventDefault();if(!session){msg('الجلسة انتهت. سجلي الدخول مرة أخرى.',true);return;}try{msg('جاري حفظ المنتج ورفع الصور...');const id=$('product-id').value;const payload={name:$('name').value.trim(),category:$('category').value.trim(),price:Number($('price').value),description:$('description').value.trim(),available:$('available').value==='true'};let productId=id;if(id){const {error}=await sb.from('products').update(payload).eq('id',id);if(error)throw error;}else{const {data,error}=await sb.from('products').insert(payload).select('id').single();if(error)throw error;productId=data.id;}
+const files=Array.from($('photos-input').files||[]);if(files.length)editingImages=editingImages.concat(await uploadImages(files,productId));const imageUrl=editingImages[0]||null;const {error:updateError}=await sb.from('products').update({images:editingImages,image_url:imageUrl}).eq('id',productId);if(updateError)throw updateError;clearForm();msg('تم حفظ المنتج والصور بنجاح.');loadProducts();}catch(error){console.error(error);msg('حصل خطأ أثناء الحفظ: '+error.message,true);}});
+checkSession();
+</script>
+</body></html>
